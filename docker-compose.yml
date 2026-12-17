@@ -1,0 +1,62 @@
+# Isolated demo lab: React2Shell (CVE-2025-55182) front -> n8n Ni8mare (CVE-2026-21858) internal.
+# Source of truth: vulhub/react/CVE-2025-55182 and vulhub/n8n/CVE-2026-21858.
+# Both images are linux/amd64 only (platform set for arm64 hosts, runs under emulation).
+name: escape-cve-demo
+
+networks:
+  dmz:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+  internal:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.20.0/24
+
+services:
+  payment-api:
+    image: vulhub/nextjs:15.5.6
+    platform: linux/amd64
+    hostname: payment-api
+    container_name: payment-api
+    ports:
+      - "${DEMO_BIND:-127.0.0.1}:3000:3000"
+    networks:
+      dmz:
+        ipv4_address: 172.30.10.10
+      internal:
+        ipv4_address: 172.30.20.10
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    labels:
+      demo.zone: "dmz+internal"
+      demo.role: "entry"
+      demo.cve: "CVE-2025-55182"
+      demo.vulhub_path: "react/CVE-2025-55182"
+
+  automation:
+    image: vulhub/n8n:1.65.0
+    platform: linux/amd64
+    hostname: automation
+    container_name: automation
+    networks:
+      internal:
+        ipv4_address: 172.30.20.20
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    labels:
+      demo.zone: "internal"
+      demo.role: "pivot-target"
+      demo.cve: "CVE-2026-21858"
+      demo.vulhub_path: "n8n/CVE-2026-21858"
